@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TX Market Gap Register</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700;8..60,800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root{
+    --bg-top:#F8F5EA; --bg-bottom:#F1ECDC;
+    --paper:#FFFFFF; --panel-2:#F6F3E8; --panel-3:#EFE9D8;
+    --line:#E3DCC8; --line-soft:#EDE7D6;
+    --ink:#2A2A1E; --ink-dim:#635C48; --ink-faint:#96907A;
+    --emerald:#1F7A4D; --emerald-bright:#2E9865; --emerald-deep:#155C39;
+    --emerald-dim:rgba(31,122,77,0.16); --emerald-glow:rgba(31,122,77,0.08);
+    --rust:#C0552E; --rust-dim:rgba(192,85,46,0.14);
+    --sapphire:#2F6FA3; --sapphire-dim:rgba(47,111,163,0.12);
+    --gold:#B8862E; --gold-dim:rgba(184,134,46,0.14); --gold-glow:rgba(184,134,46,0.08);
+    --radius:10px; --radius-lg:18px;
+    --ease:cubic-bezier(.22,.9,.32,1);
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:linear-gradient(180deg, var(--bg-top) 0%, var(--bg-bottom) 60%, var(--bg-bottom) 100%);
+    background-attachment:fixed;
+    color:var(--ink);
+    font-family:'IBM Plex Sans',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  @media (prefers-reduced-motion: reduce){ *{animation-duration:0.001ms !important; transition-duration:0.001ms !important;} }
+  ::selection{background:var(--emerald-dim); color:var(--ink);}
+  :focus-visible{outline:2px solid var(--emerald); outline-offset:2px; border-radius:3px;}
+  ::-webkit-scrollbar{width:10px; height:10px;}
+  ::-webkit-scrollbar-track{background:var(--bg-bottom);}
+  ::-webkit-scrollbar-thumb{background:var(--line); border-radius:5px;}
+  ::-webkit-scrollbar-thumb:hover{background:var(--ink-faint);}
+
+  @keyframes fadeRise{ from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);} }
+  @keyframes softPulse{ 0%,100%{opacity:0.4;} 50%{opacity:1;} }
+  @keyframes shimmer{ 0%{background-position:-200% 0;} 100%{background-position:200% 0;} }
+  @keyframes popIn{ from{transform:scale(0.85); opacity:0;} to{transform:scale(1); opacity:1;} }
+  @keyframes spin{ to{transform:rotate(360deg);} }
+
+  .banner{
+    background:var(--emerald-deep); color:#fff; text-align:center; padding:11px 20px;
+    font-family:'IBM Plex Mono',monospace; font-size:12.5px; letter-spacing:0.3px;
+  }
+  .banner b{ letter-spacing:1px; margin-right:8px; color:#B9F0D3; }
+
+  header{ max-width:1040px; margin:0 auto; padding:56px 24px 0; }
+  .eyebrow{ font-family:'IBM Plex Mono',monospace; font-size:11.5px; letter-spacing:2.5px; color:var(--emerald-deep); text-transform:uppercase; font-weight:600; animation:fadeRise .5s var(--ease); }
+  .title-row{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:14px; flex-wrap:wrap; animation:fadeRise .6s var(--ease) .05s backwards;}
+  h1{ font-family:'IBM Plex Sans',sans-serif; font-weight:700; font-size:52px; line-height:1.02; margin:0; letter-spacing:-0.02em; color:var(--ink); max-width:720px; }
+  .record-mark{ font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-faint); border:1px solid var(--line); background:var(--paper); border-radius:20px; padding:6px 15px; white-space:nowrap; transition:all .3s ease; }
+  .record-mark.live{ border-color:var(--emerald-dim); color:var(--emerald-deep); background:var(--emerald-glow); }
+  .subtitle{ color:var(--ink-dim); font-size:16px; margin-top:16px; line-height:1.6; max-width:640px; animation:fadeRise .6s var(--ease) .1s backwards; }
+  nav.tabs{ display:flex; gap:8px; margin-top:32px; animation:fadeRise .6s var(--ease) .15s backwards; }
+  nav.tabs button{
+    background:var(--paper); color:var(--ink-dim); border:1px solid var(--line);
+    border-radius:999px; padding:11px 22px; font-family:'IBM Plex Sans',sans-serif; font-weight:500; font-size:13.5px;
+    cursor:pointer; transition:all .2s ease;
+  }
+  nav.tabs button:hover{ border-color:var(--emerald-dim); color:var(--ink); }
+  nav.tabs button.active{ background:var(--ink); color:#fff; border-color:var(--ink); }
+
+  main{max-width:1040px; margin:0 auto; padding:36px 24px 100px;}
+  .view{ display:none; }
+  .view.active{ display:block; animation:fadeRise .4s var(--ease); }
+
+  .search-block{ background:var(--paper); border:1px solid var(--line); border-radius:var(--radius-lg); padding:28px 30px; box-shadow:0 24px 60px -36px rgba(40,80,50,0.22); }
+  .field-label{ font-family:'IBM Plex Mono',monospace; font-size:10.5px; letter-spacing:1.6px; color:var(--ink-faint); text-transform:uppercase; margin-bottom:11px; display:block; font-weight:600; }
+  .search-row{display:flex; gap:12px;}
+  input[type=text], textarea{ flex:1; background:var(--panel-2); color:var(--ink); border:1px solid var(--line); border-radius:999px; padding:16px 22px; font-family:'IBM Plex Sans',sans-serif; font-size:15.5px; transition:border-color .2s ease, box-shadow .2s ease; }
+  textarea{ width:100%; border-radius:var(--radius); resize:vertical; min-height:60px; font-family:'IBM Plex Sans',sans-serif; }
+  input[type=text]::placeholder{color:var(--ink-faint);}
+  input[type=text]:focus, textarea:focus{outline:none; border-color:var(--emerald); box-shadow:0 0 0 4px var(--emerald-dim);}
+  select{ background:var(--panel-2); color:var(--ink); border:1px solid var(--line); border-radius:var(--radius); padding:10px 12px; font-family:'IBM Plex Mono',monospace; font-size:12px; cursor:pointer; }
+  button.primary{ background:var(--emerald); color:#fff; border:none; border-radius:999px; padding:0 30px; font-family:'IBM Plex Sans',sans-serif; font-weight:600; font-size:15px; cursor:pointer; transition:transform .15s ease, box-shadow .2s ease, background .2s ease; height:52px; box-shadow:0 10px 26px -10px rgba(31,122,77,0.55); }
+  button.primary:hover{background:var(--emerald-deep); transform:translateY(-1px); box-shadow:0 14px 32px -10px rgba(31,122,77,0.65);}
+  button.primary:active{transform:translateY(0);}
+  button.ghost{ background:var(--paper); color:var(--emerald-deep); border:1px solid var(--emerald-dim); border-radius:999px; padding:9px 17px; font-family:'IBM Plex Sans',sans-serif; font-weight:500; font-size:12.5px; cursor:pointer; transition:all .18s ease; }
+  button.ghost:hover{ background:var(--emerald-glow); border-color:var(--emerald); transform:translateY(-1px); }
+  button.ghost.small{ padding:7px 13px; font-size:11.5px; }
+  button.ghost.subtle{ background:var(--paper); color:var(--ink-dim); border-color:var(--line); }
+  button.ghost.subtle:hover{ color:var(--ink); border-color:var(--ink-faint); }
+  button:disabled{opacity:0.4; cursor:default; transform:none !important;}
+
+  .example-chips{ display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; align-items:center; }
+  .example-chip{ font-family:'IBM Plex Sans',sans-serif; font-size:12.5px; color:var(--ink-dim); border:1px dashed var(--line); border-radius:999px; padding:7px 15px; cursor:pointer; transition:all .18s ease; }
+  .example-chip:hover{ color:var(--emerald-deep); border-color:var(--emerald); border-style:solid; background:var(--emerald-glow); }
+
+  .matches{display:flex; gap:8px; flex-wrap:wrap; margin-top:20px;}
+  .match-chip{ font-family:'IBM Plex Sans',sans-serif; font-size:13px; font-weight:500; padding:10px 17px; border-radius:999px; border:1px solid var(--line); background:var(--panel-2); cursor:pointer; color:var(--ink-dim); transition:all .18s ease; animation:popIn .3s var(--ease) backwards; }
+  .match-chip:hover{ border-color:var(--ink-faint); color:var(--ink); }
+  .match-chip.selected{ border-color:var(--emerald); color:#fff; background:var(--emerald); box-shadow:0 6px 16px -6px rgba(31,122,77,0.5); }
+  .match-chip .essential-tag{ color:var(--rust); margin-left:8px; }
+  .match-chip.selected .essential-tag{ color:#FFD9CE; }
+
+  .status{font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--ink-faint); margin-top:18px; min-height:16px; display:flex; align-items:center; gap:9px;}
+  .status.error{color:var(--rust);}
+  .status .spinner{ width:11px; height:11px; border:2px solid var(--line); border-top-color:var(--emerald); border-radius:50%; animation:spin 0.7s linear infinite; display:none; }
+  .status.loading .spinner{ display:inline-block; }
+
+  .weights{ margin-top:22px; padding:20px 24px; background:var(--paper); border:1px solid var(--line); border-radius:var(--radius-lg); display:flex; gap:32px; align-items:center; flex-wrap:wrap; }
+  .weights .instrument-label{ font-family:'IBM Plex Mono',monospace; font-size:10.5px; letter-spacing:1.6px; color:var(--ink-faint); text-transform:uppercase; font-weight:600; }
+  .weight-control{display:flex; flex-direction:column; gap:8px;}
+  .weight-control label{ font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:1px; color:var(--ink-dim); display:flex; justify-content:space-between; gap:8px; }
+  .weight-control label .wval{ color:var(--emerald-deep); font-weight:600; }
+  input[type=range]{ -webkit-appearance:none; appearance:none; width:104px; height:4px; background:var(--line); border-radius:2px; outline:none; }
+  input[type=range]::-webkit-slider-thumb{ -webkit-appearance:none; width:16px; height:16px; border-radius:50%; background:var(--emerald); border:3px solid #fff; cursor:pointer; box-shadow:0 2px 8px rgba(31,122,77,0.5); transition:transform .15s ease; }
+  input[type=range]::-webkit-slider-thumb:hover{ transform:scale(1.15); }
+  input[type=range]::-moz-range-thumb{ width:16px; height:16px; border-radius:50%; background:var(--emerald); border:3px solid #fff; cursor:pointer; }
+  input[type=number]{ width:68px; background:var(--panel-2); color:var(--ink); border:1px solid var(--line); border-radius:var(--radius); padding:9px 11px; font-family:'IBM Plex Mono',monospace; font-size:12px; }
+  .checkbox-control{ display:flex; align-items:center; gap:8px; font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-dim); }
+  .checkbox-control input[type=checkbox]{ width:15px; height:15px; accent-color:var(--emerald); cursor:pointer; }
+
+  .note-box{ margin-top:22px; padding:18px 22px; background:var(--paper); border:1px solid var(--line); border-left:4px solid var(--emerald); border-radius:0 var(--radius) var(--radius) 0; font-size:13px; color:var(--ink-dim); line-height:1.7; animation:fadeRise .4s var(--ease); }
+  .note-box .note-tag{ font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:1.6px; color:var(--emerald-deep); text-transform:uppercase; display:block; margin-bottom:8px; font-weight:600; }
+  .weighting-callout{ margin-bottom:16px; padding:15px 22px; background:var(--gold-dim); border:1px solid rgba(184,134,46,0.3); border-radius:var(--radius); font-size:13px; color:#7A5A1D; line-height:1.6; animation:fadeRise .4s var(--ease); }
+
+  #map{ height:360px; width:100%; border-radius:var(--radius-lg); border:1px solid var(--line); margin-top:26px; background:var(--panel-2); overflow:hidden; box-shadow:0 24px 60px -36px rgba(40,80,50,0.22); }
+
+  .toolbar{ display:flex; justify-content:space-between; align-items:center; gap:14px; margin-top:32px; flex-wrap:wrap; }
+  .toolbar-left{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .result-header h2{ font-family:'IBM Plex Sans',sans-serif; font-size:23px; font-weight:700; margin:0; color:var(--ink); letter-spacing:-0.01em; }
+  .result-header .result-sub{ font-family:'IBM Plex Mono',monospace; font-size:10.5px; color:var(--ink-faint); letter-spacing:1.1px; text-transform:uppercase; margin-top:6px; }
+
+  .results{margin-top:20px;}
+  .zip-card{
+    background:var(--paper); border:1px solid var(--line); border-radius:var(--radius-lg);
+    padding:0; margin-bottom:18px; display:flex; overflow:hidden;
+    transition:border-color .25s ease, transform .25s ease, box-shadow .25s ease;
+    animation:fadeRise .5s var(--ease) backwards;
+    box-shadow:0 4px 18px -12px rgba(30,30,20,0.12);
+  }
+  .zip-card:hover{ border-color:var(--emerald-dim); transform:translateY(-3px); box-shadow:0 22px 44px -20px rgba(40,80,50,0.26); }
+  .zip-card.desert{border-color:var(--rust-dim); border-width:1.5px;}
+  .zip-card.selected-compare{ border-color:var(--emerald); box-shadow:0 0 0 3px var(--emerald-dim); }
+
+  .record-tab{ width:64px; flex-shrink:0; background:var(--panel-3); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; justify-content:flex-start; padding-top:18px; gap:12px; }
+  .record-tab .rank-num{ font-family:'IBM Plex Sans',sans-serif; font-weight:700; font-size:24px; color:var(--ink-faint); transition:color .2s ease; }
+  .zip-card:hover .record-tab .rank-num{ color:var(--emerald); }
+  .record-tab input[type=checkbox]{ width:17px; height:17px; accent-color:var(--emerald); cursor:pointer; }
+
+  .zip-body{flex:1; min-width:0; padding:22px 24px;}
+  .zip-code-row{display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between;}
+  .zip-code-left{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+  .zip-code{font-family:'IBM Plex Sans',sans-serif; font-weight:700; font-size:21px; color:var(--ink); letter-spacing:-0.01em;}
+  .zip-flag{ font-size:9.5px; font-family:'IBM Plex Mono',monospace; letter-spacing:0.9px; color:var(--rust); border:1px solid var(--rust-dim); background:var(--rust-dim); padding:3px 9px; border-radius:5px; text-transform:uppercase; font-weight:600; }
+  .zip-flag.suppressed{color:var(--gold); border-color:var(--gold-dim); background:var(--gold-glow);}
+  .zip-flag.diversity{color:var(--sapphire); border-color:var(--sapphire-dim); background:var(--sapphire-dim);}
+
+  .primary-stats{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:20px; margin-top:18px; padding:18px 0 0; }
+  .primary-stat .p-label{ font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:0.8px; color:var(--ink-faint); text-transform:uppercase; font-weight:600; }
+  .primary-stat .p-value{ font-family:'IBM Plex Sans',sans-serif; font-size:25px; font-weight:700; color:var(--ink); margin-top:5px; letter-spacing:-0.01em; }
+  .primary-stat .p-value .moe{ font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-faint); font-weight:400; }
+  .primary-stat.growth-pos .p-value{ color:var(--emerald); }
+  .primary-stat.growth-neg .p-value{ color:var(--rust); }
+
+  .details-section-label{ margin-top:20px; padding-top:16px; border-top:1px solid var(--line-soft); font-family:'IBM Plex Mono',monospace; font-size:10.5px; letter-spacing:1.2px; text-transform:uppercase; color:var(--emerald-deep); font-weight:600; }
+
+  .details-panel{ display:block; }
+  .details-inner{ padding-top:14px; }
+
+  .data-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(180px,1fr)); gap:14px 24px; font-family:'IBM Plex Mono',monospace; font-size:12px; }
+  .data-item{padding-top:10px; border-top:1px solid var(--line-soft);}
+  .data-item .data-label{color:var(--ink-faint); font-size:10px; letter-spacing:0.6px; text-transform:uppercase; display:block; margin-bottom:5px; font-weight:600;}
+  .data-item .data-value{color:var(--ink);}
+  .data-item .moe{color:var(--ink-faint); font-size:10.5px;}
+  .data-item.cat-cost{ border-top-color:rgba(47,111,163,0.35); }
+  .data-item.cat-cost .data-label{ color:var(--sapphire); }
+  .data-item.cat-culture{ border-top-color:rgba(184,134,46,0.4); }
+  .data-item.cat-culture .data-label{ color:var(--gold); }
+
+  .trade-area-block{ margin-top:16px; padding:15px 18px; background:var(--panel-2); border-radius:var(--radius); border:1px solid var(--line-soft); font-family:'IBM Plex Mono',monospace; font-size:11px; }
+  .trade-area-block .ta-header{ color:var(--emerald-deep); font-weight:700; text-transform:uppercase; letter-spacing:0.6px; font-size:10px; margin-bottom:8px; }
+  .trade-area-block .ta-item{ color:var(--ink-dim); margin-top:4px; }
+
+  .stamp-col{ width:134px; flex-shrink:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:22px 14px; border-left:1px solid var(--line); background:var(--panel-3); gap:11px; }
+  .stamp{ width:80px; height:80px; border-radius:50%; background:linear-gradient(150deg, var(--emerald-bright), var(--emerald)); display:flex; align-items:center; justify-content:center; flex-direction:column; box-shadow:0 12px 28px -8px rgba(31,122,77,0.5); animation:popIn .4s var(--ease) backwards; }
+  .stamp .stamp-score{font-family:'IBM Plex Sans',monospace; font-weight:700; font-size:18px; color:#fff;}
+  .stamp-label{ font-family:'IBM Plex Mono',monospace; font-size:9px; letter-spacing:1.4px; color:var(--ink-faint); text-transform:uppercase; text-align:center; font-weight:600; }
+
+  .action-row{ display:flex; gap:8px; margin-top:18px; flex-wrap:wrap; }
+
+  .deep-research-panel{ margin-top:16px; padding:20px 22px; background:var(--gold-dim); border:1px solid rgba(184,134,46,0.32); border-radius:var(--radius); font-size:14px; line-height:1.75; color:var(--ink); animation:fadeRise .4s var(--ease); }
+  .dr-label{ font-family:'IBM Plex Mono',monospace; font-size:10px; color:#7A5A1D; margin-bottom:10px; text-transform:uppercase; letter-spacing:1.2px; font-weight:700; }
+  .dr-error{color:var(--rust);}
+  .dr-loading{ display:flex; align-items:center; gap:10px; color:var(--ink-dim); }
+  .dr-loading .dots span{ animation:softPulse 1.4s ease-in-out infinite; }
+  .dr-loading .dots span:nth-child(2){ animation-delay:.2s; }
+  .dr-loading .dots span:nth-child(3){ animation-delay:.4s; }
+
+  .empty-state{
+    color:var(--ink-faint); font-family:'IBM Plex Sans',sans-serif; font-size:14px;
+    text-align:center; padding:64px 24px; border:1.5px dashed var(--line); border-radius:var(--radius-lg);
+    line-height:1.8; animation:fadeRise .4s var(--ease);
+  }
+  .empty-state.welcome{ border-style:solid; background:var(--paper); }
+  .empty-state .empty-icon{ font-size:30px; margin-bottom:16px; display:block; }
+
+  .skeleton-card{ height:130px; border-radius:var(--radius-lg); background:linear-gradient(90deg, var(--paper) 25%, var(--panel-2) 50%, var(--paper) 75%); background-size:200% 100%; animation:shimmer 1.6s linear infinite; margin-bottom:18px; border:1px solid var(--line); }
+
+  .compare-panel{ margin-top:24px; background:var(--paper); border:1px solid var(--emerald-dim); border-radius:var(--radius-lg); padding:22px 24px; overflow-x:auto; animation:fadeRise .4s var(--ease); box-shadow:0 20px 50px -30px rgba(40,80,50,0.22); }
+  .compare-panel h3{ font-family:'IBM Plex Sans',sans-serif; font-weight:700; font-size:18px; margin:0 0 16px; color:var(--emerald-deep); }
+  table.compare-table{ width:100%; border-collapse:collapse; font-family:'IBM Plex Mono',monospace; font-size:12px; }
+  table.compare-table th{ text-align:left; padding:10px 14px; color:var(--ink-faint); font-size:10px; text-transform:uppercase; letter-spacing:0.6px; border-bottom:2px solid var(--line); font-weight:700; }
+  table.compare-table td{ padding:10px 14px; border-bottom:1px solid var(--line-soft); color:var(--ink); white-space:nowrap; }
+  table.compare-table tr:hover td{ background:var(--panel-2); }
+
+  .watchlist-card{ background:var(--paper); border:1px solid var(--line); border-radius:var(--radius-lg); padding:20px 24px; margin-bottom:16px; transition:all .2s ease; animation:fadeRise .4s var(--ease) backwards; box-shadow:0 4px 18px -12px rgba(30,30,20,0.1); }
+  .watchlist-card:hover{ border-color:var(--emerald-dim); transform:translateY(-2px); }
+  .watchlist-top{ display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+  .watchlist-meta{ font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-faint); margin-top:6px; }
+  .watchlist-controls{ display:flex; gap:10px; margin-top:16px; align-items:flex-start; flex-wrap:wrap; }
+  .status-pill{ display:inline-block; padding:4px 12px; border-radius:999px; font-size:10px; font-family:'IBM Plex Mono',monospace; text-transform:capitalize; font-weight:600; margin-left:8px; }
+  .status-pill.watching{ background:var(--panel-2); color:var(--ink-dim); }
+  .status-pill.touring, .status-pill.negotiating{ background:var(--gold-glow); color:var(--gold); }
+  .status-pill.opened_thriving{ background:var(--emerald-glow); color:var(--emerald-deep); }
+  .status-pill.opened_closed, .status-pill.passed{ background:var(--rust-dim); color:var(--rust); }
+
+  .equalizer{ display:flex; align-items:flex-end; gap:4px; height:60px; margin-top:60px; opacity:0.5; overflow:hidden; }
+  .equalizer span{ width:3px; background:linear-gradient(180deg, var(--emerald), var(--emerald-bright)); border-radius:2px; flex-shrink:0; }
+
+  .feedback-block{ max-width:1040px; margin:8px auto 0; padding:0 24px; }
+  .feedback-inner{ background:var(--paper); border:1px solid var(--line); border-radius:var(--radius-lg); padding:22px 26px; }
+  .feedback-copy{ color:var(--ink-dim); font-size:13px; line-height:1.6; margin:8px 0 14px; }
+  .feedback-row{ display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap; }
+  .feedback-row textarea{ flex:1; min-width:240px; }
+  .feedback-status{ font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--emerald-deep); margin-top:10px; min-height:14px; }
+  .feedback-status.error{ color:var(--rust); }
+
+  footer{ max-width:1040px; margin:0 auto; padding:30px 24px 56px; border-top:1px solid var(--line); font-family:'IBM Plex Mono',monospace; font-size:10.5px; color:var(--ink-faint); letter-spacing:0.5px; }
+
+  @media print{
+    .banner, header .eyebrow, header .record-mark, nav.tabs, .search-block, .weights, #map, .toolbar, .action-row, footer, .equalizer, .feedback-block { display:none !important; }
+    body{ background:white; color:black; }
+    .zip-card, .compare-panel{ break-inside:avoid; border:1px solid #999; box-shadow:none; transform:none; }
+  }
+
+  @media (max-width:640px){
+    h1{font-size:34px;}
+    .search-row{flex-direction:column;}
+    .zip-card{flex-direction:column;}
+    .record-tab{width:100%; flex-direction:row; padding:16px 20px;}
+    .stamp-col{width:100%; flex-direction:row; border-left:none; border-top:1px solid var(--line); padding:18px;}
+    .primary-stats{grid-template-columns:1fr 1fr;}
+  }
+</style>
+</head>
+<body>
+
+<div class="banner"><b>LIVE DATA</b>Powered by the U.S. Census Bureau &amp; AI</div>
+
+<header>
+  <div class="eyebrow">State of Texas · Economic Record</div>
+  <div class="title-row">
+    <h1>Find where Texas market gaps happen</h1>
+    <div class="record-mark" id="statusMark">— connecting —</div>
+  </div>
+  <div class="subtitle">Search any business type to open a record — ranked from live Census data (population, growth, income, competition, cost context). Save candidates to your watchlist, compare them side by side, and open a Deep Research record for real, named competitors via live web search.</div>
+  <nav class="tabs">
+    <button id="tabSearchBtn" class="active">Search</button>
+    <button id="tabWatchlistBtn">My Watchlist</button>
+  </nav>
+</header>
+
+<main>
+  <div class="view active" id="searchView">
+    <div class="search-block">
+      <span class="field-label">Business Type</span>
+      <div class="search-row">
+        <input type="text" id="searchInput" placeholder="e.g. cell phone store, boba tea shop, urgent care clinic, nail salon…" />
+        <button class="primary" id="searchBtn">Search</button>
+      </div>
+      <div class="example-chips" id="exampleChips">
+        <span style="font-family:'IBM Plex Sans',sans-serif; font-size:12.5px; color:var(--ink-faint); padding:7px 0;">Try:</span>
+      </div>
+      <div class="matches" id="matches"></div>
+    </div>
+
+    <div class="status" id="status"><span class="spinner"></span><span id="statusText"></span></div>
+
+    <div class="weights">
+      <span class="instrument-label">Scoring Weights</span>
+      <div class="weight-control"><label>Population <span class="wval" id="wPopVal">0.4</span></label><input type="range" id="wPop" min="0" max="1" step="0.05" value="0.4"></div>
+      <div class="weight-control"><label>Growth <span class="wval" id="wGrowthVal">0.3</span></label><input type="range" id="wGrowth" min="0" max="1" step="0.05" value="0.3"></div>
+      <div class="weight-control"><label>Income <span class="wval" id="wIncomeVal">0.3</span></label><input type="range" id="wIncome" min="0" max="1" step="0.05" value="0.3"></div>
+      <div class="weight-control"><label>Trade Area Radius (mi)</label><input type="number" id="tradeAreaRadius" min="1" max="50" step="1" value="10"></div>
+      <div class="weight-control">
+        <label>Min. Distance Between Picks (mi)</label>
+        <input type="number" id="diversityMinDistance" min="0" max="200" step="5" value="20">
+      </div>
+      <div class="checkbox-control">
+        <input type="checkbox" id="enforceGeoDiversity" checked>
+        <label for="enforceGeoDiversity" style="cursor:pointer;">Spread results across metros</label>
+      </div>
+    </div>
+
+    <div class="note-box" id="noteBox" style="display:none;">
+      <span class="note-tag">Field Notes</span>
+      <span id="noteText"></span>
+    </div>
+
+    <div id="map" style="display:none;"></div>
+
+    <div class="toolbar" id="toolbar" style="display:none;">
+      <div class="result-header">
+        <h2 id="resultTitle"></h2>
+        <div class="result-sub" id="resultSub"></div>
+      </div>
+      <div class="toolbar-left">
+        <button class="ghost subtle" id="compareBtn" disabled>Compare Selected (0)</button>
+        <button class="ghost subtle" id="exportCsvBtn">↓ Export CSV</button>
+        <button class="ghost subtle" id="printBtn">⎙ Print / Save PDF</button>
+      </div>
+    </div>
+
+    <div class="results" id="results">
+      <div class="empty-state welcome">
+        <span class="empty-icon"></span>
+        Type any business type above and press <strong>Search Register</strong> to open a record.<br>
+        Every number that follows comes from live Census data — nothing here is synthetic.
+      </div>
+    </div>
+    <div class="compare-panel" id="comparePanel" style="display:none;"></div>
+
+    <div class="equalizer" id="equalizer"></div>
+  </div>
+
+  <div class="view" id="watchlistView">
+    <div class="toolbar">
+      <div class="result-header"><h2>My Watchlist</h2><div class="result-sub">Saved candidates &amp; researched outcomes</div></div>
+      <button class="ghost subtle" id="refreshWatchlistBtn">↻ Refresh</button>
+    </div>
+    <div id="watchlistResults"></div>
+  </div>
+</main>
+
+<div class="feedback-block">
+  <div class="feedback-inner">
+    <span class="field-label">Feedback</span>
+    <p class="feedback-copy">Found a bug, have an idea, or something feel off? Share with the team.</p>
+    <div class="feedback-row">
+      <textarea id="feedbackText" placeholder="What's on your mind..."></textarea>
+      <button class="ghost" id="feedbackSubmitBtn">Send Feedback</button>
+    </div>
+    <div class="feedback-status" id="feedbackStatus"></div>
+  </div>
+</div>
+
+<footer>TX Market Gap Register — compiled from live public records. Not investment advice.</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const API_BASE = '';
+let selectedNaics = null;
+let selectedCatalogKey = null;
+let selectedLabel = null;
+let currentResultsData = null;
+let selectedForCompare = new Set();
+let leafletMap = null;
+let mapMarkers = [];
+
+const searchInput = document.getElementById('searchInput');
+const searchBtn = document.getElementById('searchBtn');
+const matchesEl = document.getElementById('matches');
+const statusEl = document.getElementById('status');
+const statusTextEl = document.getElementById('statusText');
+const statusMark = document.getElementById('statusMark');
+const resultsEl = document.getElementById('results');
+const noteBox = document.getElementById('noteBox');
+const noteText = document.getElementById('noteText');
+const toolbar = document.getElementById('toolbar');
+const compareBtn = document.getElementById('compareBtn');
+const comparePanel = document.getElementById('comparePanel');
+
+const eqBars = Array.from({length: 60}, () => Math.floor(Math.random()*44)+8);
+document.getElementById('equalizer').innerHTML = eqBars.map(h => `<span style="height:${h}px"></span>`).join('');
+
+const EXAMPLE_SEARCHES = ['Korean restaurant', 'laundromat', 'cell phone store', 'boba tea shop', 'urgent care clinic'];
+document.getElementById('exampleChips').innerHTML += EXAMPLE_SEARCHES.map(ex =>
+  `<span class="example-chip" onclick="searchInput.value='${ex}'; doSearch();">${ex}</span>`).join('');
+
+document.getElementById('tabSearchBtn').addEventListener('click', () => switchTab('search'));
+document.getElementById('tabWatchlistBtn').addEventListener('click', () => switchTab('watchlist'));
+function switchTab(tab){
+  document.getElementById('tabSearchBtn').classList.toggle('active', tab==='search');
+  document.getElementById('tabWatchlistBtn').classList.toggle('active', tab==='watchlist');
+  document.getElementById('searchView').classList.toggle('active', tab==='search');
+  document.getElementById('watchlistView').classList.toggle('active', tab==='watchlist');
+  if (tab === 'watchlist') loadWatchlist();
+}
+
+function setStatus(text, opts={}){
+  statusTextEl.textContent = text;
+  statusEl.classList.toggle('error', !!opts.error);
+  statusEl.classList.toggle('loading', !!opts.loading);
+}
+
+async function checkHealth(){
+  try {
+    const res = await fetch(`${API_BASE}/api/health`);
+    const data = await res.json();
+    if (data.status !== 'ok'){
+      setStatus(`⚠ ${data.reason}`, {error:true});
+      statusMark.textContent = 'degraded'; statusMark.classList.remove('live');
+    } else {
+      statusMark.textContent = 'live · verified'; statusMark.classList.add('live');
+      if (data.deep_research && data.deep_research.warning) setStatus(`⚠ ${data.deep_research.warning}`, {error:true});
+      else setStatus('Deep Research: Gemini (free tier)');
+    }
+  } catch(e) {
+    setStatus('⚠ Cannot reach backend API. Is uvicorn running on this address?', {error:true});
+    statusMark.textContent = 'offline'; statusMark.classList.remove('live');
+  }
+}
+
+async function doSearch(){
+  const q = searchInput.value.trim();
+  if (q.length < 2) return;
+  setStatus('Searching register…', {loading:true});
+  matchesEl.innerHTML = '';
+  selectedNaics = null; selectedCatalogKey = null;
+
+  const res = await fetch(`${API_BASE}/api/search-business?q=${encodeURIComponent(q)}`);
+  const data = await res.json();
+  if (!data.matches || data.matches.length === 0){
+    setStatus(`No confident match for "${q}". Try a simpler term.`, {error:true});
+    return;
+  }
+  setStatus('Select the closest match:');
+  matchesEl.innerHTML = data.matches.map((m,i) => `
+    <div class="match-chip ${i===0 ? 'selected' : ''}" style="animation-delay:${i*0.04}s" data-naics="${m.naics}" data-catalog-key="${m.catalog_key}" data-label="${m.label}">
+      ${m.label}${m.essential ? '<span class="essential-tag">essential</span>' : ''} · ${(m.confidence*100).toFixed(0)}%
+    </div>`).join('');
+  document.querySelectorAll('.match-chip').forEach(chip => chip.addEventListener('click', () => selectMatch(chip)));
+  selectMatch(document.querySelector('.match-chip'));
+}
+
+function selectMatch(chip){
+  document.querySelectorAll('.match-chip').forEach(c => c.classList.remove('selected'));
+  chip.classList.add('selected');
+  selectedNaics = chip.dataset.naics;
+  selectedCatalogKey = chip.dataset.catalogKey;
+  selectedLabel = chip.dataset.label;
+  loadTopZips();
+}
+
+async function loadTopZips(){
+  if (!selectedNaics) return;
+  resultsEl.innerHTML = `<div class="skeleton-card"></div><div class="skeleton-card" style="animation-delay:.15s"></div><div class="skeleton-card" style="animation-delay:.3s"></div>`;
+  setStatus(`Opening records for ${selectedLabel}…`, {loading:true});
+  noteBox.style.display = 'none';
+  toolbar.style.display = 'none';
+  comparePanel.style.display = 'none';
+  document.getElementById('map').style.display = 'none';
+  selectedForCompare.clear();
+
+  const wPop = document.getElementById('wPop').value;
+  const wGrowth = document.getElementById('wGrowth').value;
+  const wIncome = document.getElementById('wIncome').value;
+  const radius = document.getElementById('tradeAreaRadius').value;
+  const enforceDiversity = document.getElementById('enforceGeoDiversity').checked;
+  const diversityDist = document.getElementById('diversityMinDistance').value;
+
+  try {
+    const url = `${API_BASE}/api/top-zipcodes?catalog_key=${encodeURIComponent(selectedCatalogKey)}&n=5&weight_population=${wPop}&weight_growth=${wGrowth}&weight_income=${wIncome}&trade_area_radius_miles=${radius}&enforce_geo_diversity=${enforceDiversity}&diversity_min_distance_miles=${diversityDist}`;
+    const res = await fetch(url);
+    if (!res.ok){
+      const err = await res.json();
+      resultsEl.innerHTML = `<div class="empty-state">⚠ ${err.detail || 'Request failed'}</div>`;
+      setStatus('Request failed', {error:true});
+      return;
+    }
+    currentResultsData = await res.json();
+    renderResults(currentResultsData);
+    setStatus(`Loaded ${currentResultsData.top_zipcodes.length} results for ${selectedLabel}.`);
+  } catch(e) {
+    resultsEl.innerHTML = `<div class="empty-state">⚠ Could not reach the backend.</div>`;
+    setStatus('Could not reach the backend', {error:true});
+  }
+}
+
+function renderResults(data){
+  noteText.textContent = data.note;
+  noteBox.style.display = 'block';
+  toolbar.style.display = 'flex';
+
+  if (!data.top_zipcodes || data.top_zipcodes.length === 0){
+    resultsEl.innerHTML = `<div class="empty-state">No ZIP codes with sufficient population data found for this category.</div>`;
+    return;
+  }
+
+  document.getElementById('resultTitle').textContent = `Top ${data.top_zipcodes.length} ZIP Codes — ${data.label}`;
+  document.getElementById('resultSub').textContent = `Ranked by opportunity index · live public records`;
+
+  const weightingCallout = data.ancestry_weighting
+    ? `<div class="weighting-callout">Demand ranking weighted by real ${data.ancestry_weighting.display} population per ZIP (auto-applied for this category).</div>`
+    : (data.housing_weighting && data.housing_weighting.applied
+      ? `<div class="weighting-callout">Demand ranking weighted by real renter % and multi-family housing density per ZIP (auto-applied for this category).</div>`
+      : '');
+
+  resultsEl.innerHTML = weightingCallout + data.top_zipcodes.map((z,i) => {
+    const growthClass = z.growth_rate == null ? '' : (z.growth_rate >= 0 ? 'growth-pos' : 'growth-neg');
+    return `
+      <div class="zip-card ${z.service_desert_flag ? 'desert' : ''}" id="card-${z.zip}" style="animation-delay:${i*0.06}s">
+        <div class="record-tab">
+          <span class="rank-num">${i+1}</span>
+          <input type="checkbox" title="Select for comparison" onchange="toggleCompare('${z.zip}', this.checked)">
+        </div>
+        <div class="zip-body">
+          <div class="zip-code-row">
+            <div class="zip-code-left">
+              <span class="zip-code">${z.zip}</span>
+              ${z.service_desert_flag ? '<span class="zip-flag">Service Desert</span>' : ''}
+              ${z.data_suppressed ? '<span class="zip-flag suppressed">Estab. Estimated</span>' : ''}
+              ${z.diversity_backfill ? '<span class="zip-flag diversity" title="Closest available pick once the nearby, higher-scoring options were already used by another result">Same-Metro Pick</span>' : ''}
+            </div>
+          </div>
+
+          <div class="primary-stats">
+            <div class="primary-stat">
+              <div class="p-label">Population</div>
+              <div class="p-value">${fmt(z.population)}${z.population_moe != null ? ` <span class="moe">±${fmt(z.population_moe)}</span>` : ''}</div>
+            </div>
+            <div class="primary-stat">
+              <div class="p-label">Median Income</div>
+              <div class="p-value">$${fmt(z.median_household_income)}</div>
+            </div>
+            <div class="primary-stat ${growthClass}">
+              <div class="p-label">Growth (5yr proxy)</div>
+              <div class="p-value">${z.growth_rate != null ? (z.growth_rate*100).toFixed(1)+'%' : '—'}</div>
+            </div>
+          </div>
+
+          <div class="details-section-label">Market &amp; Competition Details</div>
+          <div class="details-panel" id="details-${z.zip}">
+            <div class="details-inner">
+              <div class="data-grid">
+                <div class="data-item"><span class="data-label">Existing Establishments</span><span class="data-value">${z.establishments}${z.data_suppressed ? ' (est.)' : ''}</span></div>
+                <div class="data-item"><span class="data-label">Location Quotient</span><span class="data-value">${z.location_quotient}</span></div>
+                <div class="data-item"><span class="data-label">Median Income MOE</span><span class="data-value">${z.median_household_income_moe != null ? '± $'+fmt(z.median_household_income_moe) : '—'}</span></div>
+                <div class="data-item cat-cost"><span class="data-label">Median Rent (residential, cost proxy)</span><span class="data-value">${z.median_gross_rent != null ? '$' + fmt(z.median_gross_rent) + '/mo' : '—'}</span></div>
+                ${z.workplace_population != null ? `<div class="data-item cat-cost"><span class="data-label">Workplace (Daytime) Population</span><span class="data-value">${fmt(z.workplace_population)}</span></div>` : ''}
+                ${z.ancestry_population != null ? `<div class="data-item cat-culture"><span class="data-label">Relevant Ancestry Pop.</span><span class="data-value">${fmt(z.ancestry_population)}${z.ancestry_population_moe != null ? ` <span class="moe">±${fmt(z.ancestry_population_moe)}</span>` : ''}${z.ancestry_concentration_pct != null ? ` (${z.ancestry_concentration_pct}%)` : ''}</span></div>` : ''}
+                ${z.renter_pct != null ? `<div class="data-item cat-culture"><span class="data-label">Renter-Occupied</span><span class="data-value">${z.renter_pct}%</span></div><div class="data-item cat-culture"><span class="data-label">Multi-Family Housing</span><span class="data-value">${z.multifamily_pct}%</span></div>` : ''}
+              </div>
+              ${renderTradeArea(z.trade_area)}
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button class="ghost small" onclick='saveToWatchlist(${JSON.stringify({zip:z.zip,label:currentResultsData.label,catalog_key:currentResultsData.catalog_key,opportunity_score:z.opportunity_score}).replace(/'/g,"&#39;")})'>☆ Save to Watchlist</button>
+            <button class="ghost small" onclick='runDeepResearch(this, ${JSON.stringify(z).replace(/'/g,"&#39;")}, ${JSON.stringify(data.label)})'>Deep Research</button>
+          </div>
+          <div class="deep-research-result" style="display:none;"></div>
+        </div>
+
+        <div class="stamp-col">
+          <div class="stamp" style="animation-delay:${i*0.06 + 0.15}s"><span class="stamp-score">${z.opportunity_score}</span></div>
+          <div class="stamp-label">Opportunity</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  renderMap(data.top_zipcodes);
+}
+
+function renderTradeArea(ta){
+  if (!ta) return '';
+  if (!ta.available) return `<div class="trade-area-block"><div class="ta-header">Trade Area Context</div><span class="ta-item">${ta.reason || 'Not available for this ZIP.'}</span></div>`;
+  if (!ta.nearby_ranked_candidates || ta.nearby_ranked_candidates.length === 0){
+    return `<div class="trade-area-block"><div class="ta-header">Trade Area Context (${ta.radius_miles}mi radius, among ranked candidates)</div><span class="ta-item">No other ranked candidates within ${ta.radius_miles} miles.</span></div>`;
+  }
+  return `<div class="trade-area-block">
+    <div class="ta-header">Nearby Ranked Candidates (${ta.radius_miles}mi radius)</div>
+    ${ta.nearby_ranked_candidates.map(n => `<div class="ta-item">${n.zip} — ${n.distance_miles}mi away, pop ${fmt(n.population)}, opportunity ${n.opportunity_score}</div>`).join('')}
+    <div class="ta-item" style="color:var(--emerald-deep); font-weight:600; margin-top:5px;">Combined population in radius: ${fmt(ta.combined_population_in_radius)}</div>
+  </div>`;
+}
+
+function renderMap(zips){
+  const mapEl = document.getElementById('map');
+  const plottable = zips.filter(z => z.lat != null && z.lon != null);
+  if (plottable.length === 0){ mapEl.style.display = 'none'; return; }
+  mapEl.style.display = 'block';
+
+  if (!leafletMap){
+    leafletMap = L.map('map');
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO', subdomains: 'abcd', maxZoom: 14,
+    }).addTo(leafletMap);
+  }
+  mapMarkers.forEach(m => leafletMap.removeLayer(m));
+  mapMarkers = [];
+
+  const scores = plottable.map(z => z.opportunity_score);
+  const maxScore = Math.max(...scores), minScore = Math.min(...scores);
+  plottable.forEach((z, i) => {
+    const t = maxScore > minScore ? (z.opportunity_score - minScore) / (maxScore - minScore) : 1;
+    const color = t > 0.66 ? '#1F7A4D' : t > 0.33 ? '#2F6FA3' : '#96907A';
+    const marker = L.circleMarker([z.lat, z.lon], { radius: 10 + t*8, color, fillColor: color, fillOpacity: 0.55, weight: 2.5 });
+    marker.bindPopup(`<b>#${i+1} — ${z.zip}</b><br>Opportunity: ${z.opportunity_score}<br>Population: ${fmt(z.population)}`);
+    marker.addTo(leafletMap);
+    mapMarkers.push(marker);
+  });
+  const bounds = L.latLngBounds(plottable.map(z => [z.lat, z.lon]));
+  leafletMap.fitBounds(bounds, { padding: [44,44] });
+}
+
+async function runDeepResearch(btn, zipData, label, forceRefresh){
+  const panel = btn.parentElement.nextElementSibling;
+  btn.disabled = true;
+  btn.textContent = forceRefresh ? 'Re-researching…' : 'Researching…';
+  panel.style.display = 'block';
+  panel.innerHTML = `<div class="deep-research-panel"><div class="dr-label">AI Deep Research</div><div class="dr-loading">Searching for real competitors and context <span class="dots"><span>.</span><span>.</span><span>.</span></span></div></div>`;
+
+  const params = new URLSearchParams({
+    zip: zipData.zip, label: label,
+    population: zipData.population ?? '', median_household_income: zipData.median_household_income ?? '',
+    growth_rate: zipData.growth_rate ?? '', establishments: zipData.establishments ?? '',
+  });
+  if (zipData.ancestry_population != null) params.set('ancestry_population', zipData.ancestry_population);
+  if (forceRefresh) params.set('force_refresh', 'true');
+
+  try {
+    const res = await fetch(`${API_BASE}/api/deep-research?${params.toString()}`);
+    if (!res.ok){
+      const err = await res.json();
+      panel.innerHTML = `<div class="deep-research-panel dr-error"><div class="dr-label">Deep Research — Failed</div>${err.detail || 'Request failed'}</div>`;
+      btn.textContent = 'Retry Search'; btn.disabled = false;
+      return;
+    }
+    const data = await res.json();
+    const cacheNote = data.cached ? `<span style="color:var(--ink-faint);"> — cached from ${new Date(data.cached_at).toLocaleString()}</span>` : '';
+    panel.innerHTML = `<div class="deep-research-panel"><div class="dr-label">AI Search${cacheNote}</div>${data.narrative.replace(/\n/g,'<br><br>')}</div>`;
+    btn.textContent = 'Refresh Search'; btn.disabled = false;
+    btn.onclick = () => runDeepResearch(btn, zipData, label, true);
+  } catch(e) {
+    panel.innerHTML = `<div class="deep-research-panel dr-error"><div class="dr-label">Deep Research — Failed</div>Could not reach the backend.</div>`;
+    btn.textContent = 'Retry Search'; btn.disabled = false;
+  }
+}
+
+function toggleCompare(zip, checked){
+  if (checked) selectedForCompare.add(zip); else selectedForCompare.delete(zip);
+  document.getElementById(`card-${zip}`).classList.toggle('selected-compare', checked);
+  compareBtn.textContent = `Compare Selected (${selectedForCompare.size})`;
+  compareBtn.disabled = selectedForCompare.size < 2;
+}
+
+compareBtn.addEventListener('click', () => {
+  if (!currentResultsData) return;
+  const chosen = currentResultsData.top_zipcodes.filter(z => selectedForCompare.has(z.zip));
+  const fields = [
+    ['ZIP', z => z.zip], ['Opportunity', z => z.opportunity_score], ['Population', z => fmt(z.population)],
+    ['Median Income', z => '$'+fmt(z.median_household_income)], ['Growth', z => z.growth_rate!=null?(z.growth_rate*100).toFixed(1)+'%':'—'],
+    ['Establishments', z => z.establishments], ['Location Quotient', z => z.location_quotient],
+    ['Median Rent', z => z.median_gross_rent!=null?'$'+fmt(z.median_gross_rent):'—'],
+    ['Service Desert', z => z.service_desert_flag ? 'Yes' : 'No'],
+  ];
+  comparePanel.innerHTML = `<h3>Side-by-Side Comparison</h3><table class="compare-table">
+    <tr>${fields.map(f=>`<th>${f[0]}</th>`).join('')}</tr>
+    ${chosen.map(z => `<tr>${fields.map(f=>`<td>${f[1](z)}</td>`).join('')}</tr>`).join('')}
+  </table>`;
+  comparePanel.style.display = 'block';
+  comparePanel.scrollIntoView({behavior:'smooth', block:'nearest'});
+});
+
+document.getElementById('exportCsvBtn').addEventListener('click', () => {
+  if (!currentResultsData) return;
+  const rows = [['Rank','ZIP','Opportunity','Population','Median Income','Growth %','Establishments','Location Quotient','Median Rent']];
+  currentResultsData.top_zipcodes.forEach((z,i) => {
+    rows.push([i+1, z.zip, z.opportunity_score, z.population, z.median_household_income, z.growth_rate!=null?(z.growth_rate*100).toFixed(1):'', z.establishments, z.location_quotient, z.median_gross_rent??'']);
+  });
+  const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `tx-market-gap-${currentResultsData.catalog_key || currentResultsData.naics}.csv`;
+  a.click();
+});
+document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+async function saveToWatchlist(entry){
+  const notes = prompt('Optional note for this saved ZIP:', '') || '';
+  await fetch(`${API_BASE}/api/watchlist`, {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({...entry, notes}),
+  });
+  setStatus(`Saved ${entry.zip} to your watchlist.`);
+}
+
+async function loadWatchlist(){
+  const el = document.getElementById('watchlistResults');
+  el.innerHTML = `<div class="skeleton-card"></div><div class="skeleton-card" style="animation-delay:.15s"></div>`;
+  const res = await fetch(`${API_BASE}/api/watchlist`);
+  const data = await res.json();
+  if (!data.watchlist || data.watchlist.length === 0){
+    el.innerHTML = `<div class="empty-state welcome"><span class="empty-icon">☆</span>Nothing saved yet. Search for a business type and click "Save to Watchlist" on any result.</div>`;
+    return;
+  }
+  el.innerHTML = data.watchlist.map((w,i) => `
+    <div class="watchlist-card" style="animation-delay:${i*0.05}s">
+      <div class="watchlist-top">
+        <div>
+          <span class="zip-code">${w.zip}</span> — ${w.label}
+          <span class="status-pill ${w.status}">${w.status.replace('_',' ')}</span>
+          <div class="watchlist-meta">Saved ${new Date(w.saved_at).toLocaleDateString()} · Opportunity ${w.opportunity_score ?? '—'}</div>
+        </div>
+        <button class="ghost small" onclick="deleteWatchlistEntry(${w.id})">Delete</button>
+      </div>
+      <div class="watchlist-controls">
+        <select onchange="updateWatchlistStatus(${w.id}, this.value)">
+          ${data.valid_statuses.map(s => `<option value="${s}" ${s===w.status?'selected':''}>${s.replace('_',' ')}</option>`).join('')}
+        </select>
+        <textarea id="notes-${w.id}" placeholder="Notes...">${w.notes || ''}</textarea>
+        <button class="ghost small" onclick="updateWatchlistNotes(${w.id})">Save Notes</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function updateWatchlistStatus(id, status){
+  await fetch(`${API_BASE}/api/watchlist/${id}`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({status})});
+  loadWatchlist();
+}
+async function updateWatchlistNotes(id){
+  const notes = document.getElementById(`notes-${id}`).value;
+  await fetch(`${API_BASE}/api/watchlist/${id}`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({notes})});
+}
+async function deleteWatchlistEntry(id){
+  if (!confirm('Remove this from your watchlist?')) return;
+  await fetch(`${API_BASE}/api/watchlist/${id}`, {method:'DELETE'});
+  loadWatchlist();
+}
+document.getElementById('refreshWatchlistBtn').addEventListener('click', loadWatchlist);
+
+function fmt(n){ if (n == null) return '—'; return n.toLocaleString(); }
+
+searchBtn.addEventListener('click', doSearch);
+searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+['wPop','wGrowth','wIncome'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => { document.getElementById(id+'Val').textContent = document.getElementById(id).value; });
+  document.getElementById(id).addEventListener('change', loadTopZips);
+});
+document.getElementById('tradeAreaRadius').addEventListener('change', loadTopZips);
+document.getElementById('diversityMinDistance').addEventListener('change', loadTopZips);
+document.getElementById('enforceGeoDiversity').addEventListener('change', loadTopZips);
+
+document.getElementById('feedbackSubmitBtn').addEventListener('click', async () => {
+  const textEl = document.getElementById('feedbackText');
+  const statusEl2 = document.getElementById('feedbackStatus');
+  const message = textEl.value.trim();
+  if (!message){
+    statusEl2.textContent = 'Please write something before sending.';
+    statusEl2.classList.add('error');
+    return;
+  }
+  const btn = document.getElementById('feedbackSubmitBtn');
+  btn.disabled = true;
+  statusEl2.classList.remove('error');
+  statusEl2.textContent = 'Sending...';
+  try {
+    const pageContext = document.getElementById('watchlistView').classList.contains('active') ? 'watchlist' : 'search';
+    const res = await fetch(`${API_BASE}/api/feedback`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ message, page_context: pageContext }),
+    });
+    if (!res.ok){
+      const err = await res.json();
+      statusEl2.textContent = `⚠ ${err.detail || 'Could not send feedback.'}`;
+      statusEl2.classList.add('error');
+    } else {
+      statusEl2.textContent = 'Thanks -- feedback sent.';
+      textEl.value = '';
+    }
+  } catch(e) {
+    statusEl2.textContent = '⚠ Could not reach the backend.';
+    statusEl2.classList.add('error');
+  }
+  btn.disabled = false;
+});
+
+checkHealth();
+</script>
+</body>
+</html>

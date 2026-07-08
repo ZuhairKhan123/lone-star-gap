@@ -1,0 +1,7 @@
+backend/.env
+backend/analytics.db
+backend/workplace_population.json
+backend/scripts/_lodes_tmp/
+__pycache__/
+*.pyc
+venv/
